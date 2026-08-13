@@ -1,0 +1,6 @@
+# Core CLI app (attendance_system.py) uses ONLY Python's built-in libraries:
+# sqlite3, csv, os, datetime -> no installation needed for the CLI version.
+
+# These are only needed if you want to run the bonus web version (streamlit_app.py):
+streamlit>=1.30
+pandas>=2.0
