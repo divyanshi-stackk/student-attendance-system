@@ -1,211 +1,126 @@
-# 📋 Student Attendance Management System
+📋 Student Attendance Management System
 
-A Python + SQL project that lets you mark daily attendance, calculate
-attendance percentage, look up history by name/date, and export reports
-to CSV — exactly matching the resume description:
+A full-stack mini-project built with Python and SQL that digitizes the everyday task of taking student attendance — replacing paper registers and manual percentage calculations with an application that stores records in a real database, calculates statistics automatically, and exports shareable reports.
 
-> Developed a Python application to mark and manage daily student
-> attendance, storing records in an SQL database. Automated calculation
-> of attendance percentage for each student and enabled quick lookup of
-> attendance history by name or date. Exported attendance reports to
-> CSV for easy sharing and record-keeping.
+The project exists in two forms: a command-line version (the core deliverable, showing raw Python + SQL skills) and a deployed web version (built with Streamlit, so anyone can try it instantly without installing anything).
 
-There are **two versions** in this project:
+🔗 Live Demo: https://student-attendance-system-uzp7mtakf9q3sqzndqqguz.streamlit.app 🔗 GitHub Repo: https://github.com/divyanshi-stackk/student-attendance-system
 
-| File | What it is | Run with |
-|---|---|---|
-| `attendance_system.py` | Command-line (terminal) version | `python attendance_system.py` |
-| `streamlit_app.py` | Bonus web version (same logic, browser UI) | `streamlit run streamlit_app.py` |
+📖 Table of Contents
+Problem This Solves
+Features
+Tech Stack
+Project Architecture
+Database Design
+How Each Feature Works
+Deployment
+File Structure
+Challenges & How They Were Solved
+What I Learned
+Future Enhancements
+🎯 Problem This Solves
 
-Both use **SQLite** (via Python's built-in `sqlite3` module) as the SQL
-database — no separate database server needs to be installed.
+Manually tracking attendance on paper or in spreadsheets has real problems: it's easy to mark someone twice by mistake, calculating each student's attendance percentage by hand is tedious and error-prone, and searching for "how many days was Riya present in August?" means flipping through pages or scrolling a huge sheet. This project solves all three by moving attendance into a proper SQL database with built-in rules (no duplicate entries per day), automatic percentage calculations, and instant search by name or date.
 
----
+✨ Features
+Add & manage students — each student is stored once in the database with a unique name
+Mark daily attendance — record Present/Absent for every student on a chosen date
+Duplicate-proof by design — the database itself enforces one attendance record per student per day; re-marking a date updates the existing record instead of creating a second one
+Lookup by date — instantly view who was present/absent on any given day
+Lookup by student — view a student's full attendance history and their running percentage
+Class-wide report — see every student's Present count, Total classes, and Percentage in one table
+CSV export — download attendance data as a .csv file, ready to share with faculty or import into Excel/Google Sheets
+Two interfaces, same logic:
+attendance_system.py — terminal/CLI menu-driven app
+streamlit_app.py — browser-based version with forms, dropdowns, and a downloadable file — this is what's deployed live
+🛠️ Tech Stack
+Layer	Technology	Why
+Language	Python 3	Core application logic, beginner-friendly, huge ecosystem
+Database	SQLite (sqlite3)	Zero-setup, file-based, real SQL — same skills transfer to MySQL/PostgreSQL
+Web UI	Streamlit	Turns a Python script into a shareable web app with minimal code
+Data handling	Pandas	Used in the web version for displaying/formatting query results as tables
+Reports	Python csv module	Built-in, no extra dependency needed for exports
+Hosting	Streamlit Community Cloud	Free tier, deploys directly from GitHub
+🏗️ Project Architecture
 
-## 1. How it works (so you can explain it in an interview)
+Show Image
 
-**Database design — two tables:**
+The system is built in three clearly separated layers, which is a core software design principle:
 
-```
-students                    attendance
----------                   -----------
-id  (PK)                    id  (PK)
-name (UNIQUE)                student_id (FK -> students.id)
-                             date
-                             status  ('Present' / 'Absent')
-                             UNIQUE(student_id, date)
-```
+Interface layer — two independent front ends (a terminal menu and a Streamlit web UI) handle only user interaction. Neither contains any database logic itself.
+Application logic layer — a shared set of Python functions (add_student(), mark_attendance(), calculate_percentages(), etc.) contains all the actual business rules. Both interfaces call into this same logic, so a bug fix or new rule only needs to be written once.
+Data layer — a single SQLite database (attendance.db) with two related tables enforces data integrity itself (uniqueness, valid status values, foreign keys) rather than trusting the application code alone.
 
-- `students` stores each student once.
-- `attendance` stores one row per student per date. The
-  `UNIQUE(student_id, date)` constraint stops you from accidentally
-  creating two attendance rows for the same student on the same day —
-  if you mark someone twice, the program **updates** the existing row
-  instead of duplicating it.
-- Attendance % is calculated with simple SQL aggregation:
-  `present_count / total_count * 100`.
-- CSV export uses Python's built-in `csv` module to dump a SQL query's
-  results into a `.csv` file with a timestamped filename.
+On top of this, a deployment pipeline connects local development to a live, public URL: code is pushed to GitHub, and Streamlit Cloud watches that repository, automatically installing dependencies from requirements.txt and running streamlit_app.py to serve the live demo — meaning every git push can update the public app with zero manual server management.
 
-**Why SQLite for a resume project:** it needs zero setup (it's just a
-file on disk), it's real SQL (you can show `CREATE TABLE`, `JOIN`,
-`WHERE`, `GROUP BY` in your code/interview), and it's the same skill
-that transfers directly to MySQL/PostgreSQL later.
+🗄️ Database Design
 
----
+Two tables, connected with a foreign key:
 
-## 2. Running it locally (CLI version)
+sql
+CREATE TABLE students (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
 
-**Requirements:** Python 3.8+ (nothing else — no pip installs needed).
+CREATE TABLE attendance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('Present', 'Absent')),
+    FOREIGN KEY (student_id) REFERENCES students(id),
+    UNIQUE(student_id, date)
+);
+students — one row per student, name must be unique.
+attendance — one row per student per date. The UNIQUE(student_id, date) constraint is the key design decision: it makes duplicate attendance entries impossible at the database level, not just something the application code has to remember to check.
+CHECK(status IN ('Present', 'Absent')) — guarantees no invalid status value (like a typo "Presnt") can ever be stored.
+FOREIGN KEY — ties every attendance row to a real student, preventing orphaned records.
+⚙️ How Each Feature Works
 
-```bash
-# 1. Download/clone the project folder, then move into it
-cd attendance_project
+Marking attendance without duplicates: The app tries to INSERT a new attendance row. If one already exists for that student+date (violating the UNIQUE constraint), it catches that error and runs an UPDATE instead — so re-marking a date is safe and idempotent.
 
-# 2. Run it
-python attendance_system.py
-```
+Calculating attendance percentage:
 
-You'll see a menu:
-```
-1. Add Student
-2. Mark Attendance
-3. View Attendance by Date
-4. View Student History & Percentage
-5. View Attendance % for All Students
-6. Export Attendance Report to CSV
-7. Exit
-```
-Just type the number and follow the prompts. A file called
-`attendance.db` will be created automatically in the same folder —
-that's your database. You can inspect it anytime with a free tool
-like **DB Browser for SQLite** (https://sqlitebrowser.org) if you
-want to *see* the tables visually.
+sql
+present_count = COUNT(*) WHERE status = 'Present'
+total_count   = COUNT(*) for that student
+percentage    = (present_count / total_count) * 100
 
----
+This is computed on demand with a SQL query rather than stored, so it's always accurate and never goes stale.
 
-## 3. Running the bonus web version locally
+Lookup by name or date: Both use a JOIN between students and attendance filtered by a WHERE clause (WHERE s.name = ? or WHERE a.date = ?), returning only relevant rows instead of scanning everything in application code.
 
-```bash
-pip install -r requirements.txt
-streamlit run streamlit_app.py
-```
+CSV export: A single query joins and orders all attendance records, then Python's csv.writer streams the result straight into a timestamped .csv file — no manual string formatting needed.
 
-This opens a browser tab with the same features, but as clickable
-forms/dropdowns instead of typing into a terminal. Great for demos.
+🌐 Deployment
 
----
+The web version is deployed on Streamlit Community Cloud, which builds and hosts the app directly from this GitHub repository:
 
-## 4. Putting it on GitHub (do this first, always)
+Code pushed to GitHub (this repo)
+Streamlit Cloud connects to the repo, reads requirements.txt, installs dependencies, and runs streamlit_app.py
+Every git push to main can be configured to auto-redeploy the live app with the latest changes
 
-Recruiters and interviewers usually want a GitHub link, not just a
-resume bullet.
+Note: the free-tier hosting resets its file storage when the app sleeps/restarts, so data entered on the live demo isn't permanent. For a production version, the natural next step is swapping SQLite for a persistent hosted database like PostgreSQL (e.g. via Supabase or Railway's free tiers).
 
-```bash
-cd attendance_project
-git init
-git add .
-git commit -m "Initial commit: Student Attendance Management System"
-```
-
-Then on github.com:
-1. Click **New repository** → name it e.g. `student-attendance-system`.
-2. Don't initialize with a README (you already have one).
-3. Copy the commands GitHub shows you under "…or push an existing
-   repository from the command line", something like:
-```bash
-git remote add origin https://github.com/<your-username>/student-attendance-system.git
-git branch -M main
-git push -u origin main
-```
-4. Add the repo link to your resume next to the project title.
-
----
-
-## 5. "Deploying" the project — what that actually means here
-
-This is a common point of confusion for beginners: **a plain
-command-line Python script isn't something you "deploy" to a URL** —
-there's no website involved. What recruiters usually want to see is
-either:
-- **(a)** clean, working code on GitHub, or
-- **(b)** an actual clickable live demo.
-
-You get **(a)** for free from Step 4. For **(b)**, use the bonus
-Streamlit web version — it's a real website you can deploy for free
-in about 5 minutes:
-
-### Deploy the web version (free, ~5 minutes)
-
-1. Make sure `streamlit_app.py` and `requirements.txt` are pushed to
-   your GitHub repo (from Step 4).
-2. Go to **https://share.streamlit.io** and sign in with GitHub.
-3. Click **"New app"**, pick your repo, branch (`main`), and set the
-   main file path to `streamlit_app.py`.
-4. Click **Deploy**. Streamlit Cloud installs `requirements.txt` and
-   gives you a public URL like:
-   `https://your-app-name.streamlit.app`
-5. Put **that URL** on your resume/LinkedIn next to the project —
-   this is what actually impresses people, since they can click it
-   and use your project instantly.
-
-**Note on the database in this free hosting:** Streamlit Cloud's
-storage resets when the app restarts/sleeps, so data isn't permanent
-there. That's completely fine for a portfolio demo (the point is to
-show it *working*), but mention in your repo README that for
-production use you'd switch to a persistent database like
-PostgreSQL (e.g. via Supabase or Railway, both have free tiers).
-
-### Alternative: turn it into a downloadable desktop app (.exe)
-
-If you'd rather hand someone a Windows app instead of a website:
-```bash
-pip install pyinstaller
-pyinstaller --onefile attendance_system.py
-```
-This creates `dist/attendance_system.exe` — a standalone Windows
-executable that runs without Python installed. Good for a "Downloads"
-section in your portfolio, though a live web link is generally more
-convincing to recruiters since it requires zero effort from them.
-
----
-
-## 6. Possible interview questions & how to answer them
-
-- **"Why SQLite and not MySQL?"** → Zero setup, file-based, perfect
-  for a single-user desktop tool; same SQL skills transfer to
-  MySQL/PostgreSQL for multi-user/production systems.
-- **"How did you avoid duplicate attendance records?"** → A
-  `UNIQUE(student_id, date)` constraint at the database level, plus
-  an `INSERT ... ON CONFLICT` (web version) / try-insert-then-update
-  pattern (CLI version) so re-marking a date updates instead of
-  duplicating.
-- **"How is the percentage calculated?"** → SQL `COUNT` of rows where
-  `status = 'Present'` divided by total `COUNT` of attendance rows for
-  that student, ×100.
-- **"How would you scale this?"** → Swap SQLite for PostgreSQL/MySQL,
-  add user authentication (teacher login), add a `subjects`/`classes`
-  table for multi-class support, and move percentage calculation into
-  a SQL view for performance.
-
----
-
-## 7. Possible next features (mention these as "future work" on resume/interview)
-
-- Login system for teachers (so attendance can't be edited by anyone)
-- Multiple classes/subjects, not just one student list
-- Email/WhatsApp alert when a student's attendance drops below 75%
-- Charts (e.g. matplotlib or the web version's built-in charts) showing
-  attendance trends over the month
-
----
-
-## File Summary
-
-```
+📂 File Structure
 attendance_project/
-├── attendance_system.py   # Main CLI application (core deliverable)
-├── streamlit_app.py       # Bonus web version for live demo/deployment
-├── requirements.txt       # Dependencies (only needed for web version)
+├── attendance_system.py   # Command-line application (core deliverable)
+├── streamlit_app.py       # Web application (the deployed version)
+├── requirements.txt       # Python dependencies for the web version
+├── architecture.svg       # System architecture diagram
 └── README.md              # This file
-```
+🧩 Challenges & How They Were Solved
+Preventing duplicate attendance entries → solved at the database level with a UNIQUE(student_id, date) constraint instead of relying on application code to check first.
+Keeping both interfaces in sync → both versions use the exact same table schema and near-identical SQL queries, so a fix or change to the data logic applies the same way to both the CLI and web app.
+Free hosting's non-persistent storage → documented clearly as a known limitation rather than a bug, with a stated upgrade path (PostgreSQL) for anyone extending the project.
+📚 What I Learned
+Designing a relational schema with proper constraints (UNIQUE, FOREIGN KEY, CHECK) instead of relying on application-level validation alone
+Writing SQL queries with JOIN, WHERE, GROUP BY, and aggregate functions (COUNT, SUM) to compute statistics on demand instead of storing derived data
+Separating core logic from the user interface, so the same backend powers two very different front ends (terminal vs. web), and how to package and deploy a Python app as an actual live website using Streamlit Cloud and GitHub
+📈 Future Enhancements
+Teacher login/authentication so attendance can't be edited by anyone
+Support for multiple classes/subjects instead of one flat student list
+Automated low-attendance alerts (e.g. email/WhatsApp if below 75%)
+Attendance trend charts over the month/semester
+Migrate from SQLite to PostgreSQL for persistent, multi-user storage
+Bulk import students from an existing CSV/Excel roster
